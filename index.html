@@ -3,44 +3,168 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>AR Demo — Tap "View in AR"</title>
-
-  <!-- model-viewer (official) -->
-  <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+  <title>QR Anchored AR — Auto start</title>
 
   <style>
-    body{font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;margin:0;background:#111;color:#fff;display:flex;flex-direction:column;min-height:100vh}
-    main{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
-    model-viewer{width:100%;max-width:900px;height:70vh;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.6);background:#222}
-    header{padding:12px 20px;text-align:center}
-    .note{font-size:0.9rem;color:#cfcfcf;margin-top:8px}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:#111;color:#fff}
+    #container{position:relative;height:100vh;display:flex;flex-direction:column}
+    #arContainer{flex:1;position:relative;background:#000}
+    #fallback{display:none;padding:16px;text-align:center}
+    #loading{position:absolute;left:12px;top:12px;z-index:10;background:rgba(0,0,0,0.5);padding:8px;border-radius:6px}
+    .note{font-size:0.9rem;color:#ddd}
+    footer{padding:10px;text-align:center;font-size:0.85rem;color:#999}
+    button#enterAR{position:absolute;right:12px;top:12px;z-index:10;padding:8px 12px;border-radius:6px;border:none;background:#0a84ff;color:#fff}
   </style>
 </head>
 <body>
-  <header>
-    <h1>Product AR Demo</h1>
-    <div class="note">Tap the AR icon (bottom right) — then "View in AR" / "AR" depending on your device.</div>
-  </header>
+  <div id="container">
+    <div id="arContainer">
+      <div id="loading">Initializing camera…</div>
+      <button id="enterAR" style="display:none">Restart AR</button>
 
-  <main>
-    <!-- Replace `model.glb` and `model.usdz` with your hosted URLs or paths -->
-    <model-viewer
-      src="model.glb"
-      ios-src="model.usdz"
-      alt="3D product"
-      camera-controls
-      interaction-prompt="auto"
-      ar
-      ar-modes="webxr scene-viewer quick-look"
-      shadow-intensity="1"
-      exposure="1">
-      <!-- Fallback content -->
-      <div class="note" slot="poster">Your browser doesn't support WebGL.</div>
-    </model-viewer>
-  </main>
+      <!-- MindAR + three.js canvas will be injected here -->
+      <div id="mindar-view"></div>
 
-  <footer style="text-align:center;padding:14px 8px;font-size:0.85rem;color:#bbb">
-    Hosted on GitHub Pages • Example for Android (Chrome) & iOS (Safari)
-  </footer>
+      <!-- fallback web-viewer (model-viewer) -->
+      <div id="fallback">
+        <h2>AR not supported — View model in webpage</h2>
+        <model-viewer id="mv"
+          src="model.glb"
+          ios-src="model.usdz"
+          alt="3D model"
+          camera-controls
+          interaction-prompt="auto"
+          style="width:100%;max-width:900px;height:60vh;border-radius:12px;background:#222;display:inline-block">
+        </model-viewer>
+        <div class="note">If your device supports AR, open this page in Chrome (Android) or Safari (iOS) for immersive AR.</div>
+      </div>
+    </div>
+
+    <footer>Point your camera at the printed QR. The 3D model will stick to the QR while visible.</footer>
+  </div>
+
+  <!-- model-viewer fallback script -->
+  <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+
+  <!-- ===== MindAR + Three.js =====
+       IMPORTANT: Get the latest MindAR three build from the official repo and host it locally or via CDN.
+       Replace the two script src below with the correct files from MindAR's releases if needed.
+  -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.1.5/dist/mindar-image-three.prod.js"></script>
+
+  <script>
+  (async()=>{
+
+    const fallbackDiv = document.getElementById('fallback');
+    const loading = document.getElementById('loading');
+    const enterBtn = document.getElementById('enterAR');
+
+    // Utility: simple feature detection for camera access
+    function hasCameraSupport(){
+      return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    }
+
+    if(!hasCameraSupport()){
+      // No camera -> show fallback immediately.
+      loading.style.display = 'none';
+      fallbackDiv.style.display = 'block';
+      return;
+    }
+
+    // Try to start MindAR (image tracking). If it fails (unsupported browser, permissions, etc)
+    // show the fallback.
+    try {
+      // mindar-image-three API (from mindar-image-three.prod.js)
+      const mindarThree = new window.MindAR.IMAGE.MindARThree({
+        container: document.querySelector("#mindar-view"),
+        imageTargetSrc: "targets.mind",    // <-- generated target file from your QR image
+        maxTrack: 1,                       // only 1 target tracked at a time
+        uiScanning: false,
+        uiError: false,
+        filterMinCF: 0.0001
+      });
+
+      const {renderer, scene, camera} = mindarThree;
+
+      // Setup three.js lighting
+      const light = new THREE.HemisphereLight(0xffffff, 0xbbbbff, 1);
+      scene.add(light);
+
+      // Load GLB model and attach to the anchor
+      const gltfLoader = new THREE.GLTFLoader();
+      // if GLTFLoader is missing from the CDN version, include it (see note below)
+      await new Promise((resolve, reject) => {
+        if(!THREE.GLTFLoader){
+          // try to load GLTFLoader dynamically
+          const s = document.createElement('script');
+          s.src = "https://cdn.jsdelivr.net/npm/three@0.152.2/examples/js/loaders/GLTFLoader.js";
+          s.onload = resolve;
+          s.onerror = reject;
+          document.head.appendChild(s);
+        } else resolve();
+      });
+
+      const anchor = mindarThree.addAnchor(0); // anchor for target index 0 (first target)
+      let model;
+
+      gltfLoader.load('model.glb', (g)=>{
+        model = g.scene;
+        // Adjust model scale / rotation / position to fit the QR target.
+        // You will need to tune these for your particular model and printed QR size.
+        model.scale.set(0.15,0.15,0.15);
+        model.position.set(0, 0, 0); // centered on the image
+        model.rotation.set(0,0,0);
+        anchor.group.add(model);
+      }, undefined, (err)=>{
+        console.warn('GLTF load error', err);
+      });
+
+      // Start MindAR
+      await mindarThree.start();
+      loading.style.display = 'none';
+      enterBtn.style.display = 'inline-block';
+
+      // Render loop
+      renderer.setAnimationLoop(()=> {
+        renderer.render(scene, camera);
+      });
+
+      // If the user taps Restart AR button (in case of occlusion/loss), restart
+      enterBtn.onclick = async ()=>{
+        try{
+          await mindarThree.stop();
+        }catch(e){}
+        loading.style.display = 'block';
+        setTimeout(async ()=>{
+          await mindarThree.start();
+          loading.style.display = 'none';
+        }, 400);
+      };
+
+      // If tracking is lost or not found, you can display a hint:
+      anchor.onTargetFound = () => {
+        // keep model visible — it is anchored
+        // You could hide a hint overlay here.
+      };
+      anchor.onTargetLost = () => {
+        // When target lost, model will be hidden automatically.
+        // You may show instructions like "move camera to QR".
+      };
+
+      // Clean up on page unload
+      window.addEventListener('beforeunload', async ()=>{
+        renderer.setAnimationLoop(null);
+        await mindarThree.stop();
+      });
+
+    } catch(err){
+      console.warn('MindAR init failed:', err);
+      loading.style.display = 'none';
+      fallbackDiv.style.display = 'block';
+    }
+
+  })();
+  </script>
 </body>
 </html>

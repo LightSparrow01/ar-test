@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AR Demo — Tap "View in AR"</title>
+
+  <!-- model-viewer (official) -->
+  <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;margin:0;background:#111;color:#fff;display:flex;flex-direction:column;min-height:100vh}
+    main{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
+    model-viewer{width:100%;max-width:900px;height:70vh;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.6);background:#222}
+    header{padding:12px 20px;text-align:center}
+    .note{font-size:0.9rem;color:#cfcfcf;margin-top:8px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Product AR Demo</h1>
+    <div class="note">Tap the AR icon (bottom right) — then "View in AR" / "AR" depending on your device.</div>
+  </header>
+
+  <main>
+    <!-- Replace `model.glb` and `model.usdz` with your hosted URLs or paths -->
+    <model-viewer
+      src="model.glb"
+      ios-src="model.usdz"
+      alt="3D product"
+      camera-controls
+      interaction-prompt="auto"
+      ar
+      ar-modes="webxr scene-viewer quick-look"
+      shadow-intensity="1"
+      exposure="1">
+      <!-- Fallback content -->
+      <div class="note" slot="poster">Your browser doesn't support WebGL.</div>
+    </model-viewer>
+  </main>
+
+  <footer style="text-align:center;padding:14px 8px;font-size:0.85rem;color:#bbb">
+    Hosted on GitHub Pages • Example for Android (Chrome) & iOS (Safari)
+  </footer>
+</body>
+</html>
